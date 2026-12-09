@@ -60,9 +60,17 @@ export async function limits() {
   const windows = {};
   let credits = null;
   let plan = null;
+  // When Codex last wrote a report — used for the "age" shown in the header, so
+  // it reflects real reporting activity rather than whether the coarse percent
+  // happened to tick (a lightly-used weekly window can sit on one integer for
+  // an hour while sessions are busy).
+  let reportedAt = 0;
   for (const line of (r?.stdout ?? "").split("\n").filter(Boolean)) {
-    const rl = parse(line)?.payload?.rate_limits;
+    const ev = parse(line);
+    const rl = ev?.payload?.rate_limits;
     if (!rl) continue;
+    const ts = Date.parse(ev.timestamp);
+    if (Number.isFinite(ts)) reportedAt = Math.max(reportedAt, ts);
     if (rl.plan_type) plan = rl.plan_type;
     if (rl.credits) credits = rl.credits;
     for (const slot of ["primary", "secondary", "individual_limit"]) {
@@ -76,7 +84,7 @@ export async function limits() {
       }
     }
   }
-  return { windows, credits, plan };
+  return { windows, credits, plan, reportedAt: reportedAt || null };
 }
 
 // Today's cumulative token totals across every Codex session on this computer.

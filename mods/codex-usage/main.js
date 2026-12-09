@@ -9,7 +9,6 @@ const REFRESH_EVERY = 150000;
 const TODAY_EVERY = 5000;
 const DIM_AFTER = 3600000;
 const PREFS = "codex-usage.prefs";
-const SEEN = "codex-usage.seen";
 const DEFAULTS = { warn: 80, urgent: 95, sound: true };
 const BAR_W = 40;
 const BAR_TEXT = {
@@ -113,8 +112,7 @@ export default class CodexUsage extends View {
     cx.spawn(async (cx) => {
       try {
         this.present = await present();
-        this.data = this.present ? await limits() : { windows: {}, credits: null, plan: null };
-        this.remember();
+        this.data = this.present ? await limits() : { windows: {}, credits: null, plan: null, reportedAt: null };
         if (!this.overlay) this.alert();
         if (first && this.overlay) this.refreshToday(cx);
         this.failed = null;
@@ -138,13 +136,6 @@ export default class CodexUsage extends View {
         cx.notify();
       }
     });
-  }
-
-  remember() {
-    const sig = JSON.stringify(this.data?.windows ?? {});
-    const seen = shared(SEEN);
-    if (this.overlay || (seen?.sig === sig && seen?.at)) return;
-    setShared(SEEN, { sig, at: Date.now() });
   }
 
   alert() {
@@ -222,7 +213,7 @@ export default class CodexUsage extends View {
 
   renderBar(t) {
     const s = this.state();
-    const seen = shared(SEEN);
+    const seen = { at: this.data?.reportedAt ?? null };
     const stale = Boolean(this.failed);
     const old = stale || (seen?.at && Date.now() - seen.at > DIM_AFTER);
     const shown = s.kind === "ok" ? sortedWindows(this.data.windows) : [];
@@ -248,7 +239,7 @@ export default class CodexUsage extends View {
   renderStrip(t) {
     const s = this.state();
     if (this.narrow) return this.sized(this.renderRail(t, s));
-    const seen = shared(SEEN);
+    const seen = { at: this.data?.reportedAt ?? null };
     const stale = Boolean(this.failed);
     const old = stale || (seen?.at && Date.now() - seen.at > DIM_AFTER);
     const bal = s.kind === "ok" ? credits(this.data.credits) : null;
@@ -323,7 +314,7 @@ export default class CodexUsage extends View {
 
   renderSettings(t) {
     const s = this.state();
-    const seen = shared(SEEN);
+    const seen = { at: this.data?.reportedAt ?? null };
     const limitsBox = this.box(t);
     if (s.kind !== "ok") {
       limitsBox.child(div().text_color(t.muted).child(s.text));
@@ -338,7 +329,7 @@ export default class CodexUsage extends View {
       }
       const bal = credits(this.data.credits);
       if (bal) limitsBox.child(h_flex().items_center().gap(12).child(div().w(64).flex_none().text_color(t.muted).child("Credits")).child(div().flex_1().child(bal)));
-      limitsBox.child(div().text_size(12).text_color(t.muted).child(`From Codex after each turn.${this.data.plan ? ` ${PLANS[this.data.plan] ?? this.data.plan}.` : ""}${seen?.at ? ` Last change ${ago(Date.now() - seen.at)}.` : ""}`));
+      limitsBox.child(div().text_size(12).text_color(t.muted).child(`From Codex after each turn.${this.data.plan ? ` ${PLANS[this.data.plan] ?? this.data.plan}.` : ""}${seen?.at ? ` Reported ${ago(Date.now() - seen.at)}.` : ""}`));
     }
 
     const tk = this.today;

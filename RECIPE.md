@@ -14,9 +14,11 @@ turn, so the strip just reads the newest ones.
 - A card in the theme's `surface` color with a 1 px `border` and 8 px corners,
   meant to sit in the sidebar (140 px is comfortable; it draws bottom-aligned so
   less room still works).
-- The header is the OpenAI mark, the title "Codex usage", how long ago the
-  numbers last changed ("3m ago"), and a settings icon. In a narrow sidebar the
-  title truncates so the time and icon always fit.
+- The header is the OpenAI mark, the title "Codex usage", how long ago Codex
+  last reported ("3m ago" — the timestamp of the newest rollout event, so it
+  stays fresh during active use even when the coarse percent hasn't moved), and
+  a settings icon. In a narrow sidebar the title truncates so the time and icon
+  always fit.
 - One row per active rate-limit window, shortest first. Codex reports windows by
   length, so the label is derived: `5h`, `7d` (a week), `30d` (a month), or a
   generic `Nh` / `Nd`. Each row has a 5 px bar, the percentage used, and a line
@@ -25,8 +27,9 @@ turn, so the strip just reads the newest ones.
   unlimited (e.g. `62,500`).
 - Bar colors come from the theme: `accent` below the warn level, `working` from
   the warn level (80% by default), `blocked` from the urgent level (95%).
-- After an hour with no change, the rows dim. When a refresh fails, the header
-  says "couldn't refresh" in the `working` color with the error as its tooltip.
+- After an hour with no new Codex report, the rows dim. When a refresh fails, the
+  header says "couldn't refresh" in the `working` color with the error as its
+  tooltip.
 - Instead of the rows, the strip says what's missing:
   - "Codex isn't installed here." (no `~/.codex`)
   - "Your limits arrive after your next Codex turn." (installed, no report yet)
@@ -58,9 +61,12 @@ Settings, as the card does.
 - Every session reports the same account-wide limits, and an idle session keeps
   reporting its last turn's numbers. So for each window length the strip keeps the
   latest `resets_at`, then the highest `used_percent`.
-- It refreshes every 2.5 minutes (the numbers only move when a session replies),
-  re-renders once a minute so the "ago" and reset countdowns stay current, and
-  dims an hour after the last change.
+- It refreshes every 2.5 minutes (matching the Claude usage strip), re-renders
+  once a minute so the "ago" and reset countdowns stay current, and dims an hour
+  after Codex last reported. The "ago" is the newest rollout event's timestamp,
+  not when the displayed percent last changed — Codex's weekly percent is coarse
+  and can sit on one integer for an hour of light use, which would otherwise make
+  an actively-used account look stale.
 - **Settings** has one page: the plan limits again with time-until-reset and the
   credit balance; "Tokens today, this computer" (sessions / input / output /
   total, summed from today's rollouts, refreshed every 5 s while open); and the
@@ -82,8 +88,7 @@ Settings, as the card does.
   line with `"props": { "bar": true }`.
 - `herdr` functions: `exec`, `home`, `theme`, `props`, `openOverlay`,
   `closeOverlay`, `nextCommand`, `notify`, `playSound`, `shared` and `setShared`
-  (`codex-usage.prefs` for the alert levels, `codex-usage.seen` for when the
-  numbers last changed), `run`.
+  (`codex-usage.prefs` for the alert levels), `run`.
 - gpui-kit: `View`, `div`, `svg`; `v_flex` / `h_flex` from gpui-base.
 - Programs: `/bin/sh`, `find`, `xargs`, `ls`, `tail`, `grep`, `date`. No network,
   no credentials, nothing written outside the mod's own state.
