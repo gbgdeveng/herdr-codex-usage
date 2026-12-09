@@ -16,9 +16,15 @@ turn, so the strip just reads the newest ones.
   less room still works).
 - The header is the OpenAI mark, the title "Codex usage", how long ago Codex
   last reported ("3m ago" — the timestamp of the newest rollout event, so it
-  stays fresh during active use even when the coarse percent hasn't moved), and
-  a settings icon. In a narrow sidebar the title truncates so the time and icon
-  always fit.
+  stays fresh during active use even when the coarse percent hasn't moved), a
+  refresh icon, and a settings icon. In a narrow sidebar the title truncates so
+  the time and icons always fit.
+- The refresh icon forces a fresh report: Codex only writes `rate_limits` as a
+  side effect of a turn, so while its sessions are idle the age climbs. Clicking
+  refresh (or the "Refresh now" button in Settings) runs one small `codex exec`
+  turn, which makes Codex write a current report; the icon spins while it runs.
+  It is always user-initiated — never automatic — because a turn costs a little
+  quota, takes a few seconds, and runs the account's normal Codex hooks.
 - One row per active rate-limit window, shortest first. Codex reports windows by
   length, so the label is derived: `5h`, `7d` (a week), `30d` (a month), or a
   generic `Nh` / `Nd`. Each row has a 5 px bar, the percentage used, and a line
@@ -86,6 +92,9 @@ Settings, as the card does.
 - Add it to a layout as a sidebar block: `{ "id": "codex-usage", "type": "block",
   "size": { "px": 140 }, "content": { "mod": "codex-usage" } }`, or as a status-bar
   line with `"props": { "bar": true }`.
+- The refresh button runs `codex exec --skip-git-repo-check --sandbox read-only
+  "Reply with exactly: ok"` via `exec`, then re-reads. Command `codex-usage.refresh`
+  does the same, so it can be bound to a key.
 - `herdr` functions: `exec`, `home`, `theme`, `props`, `openOverlay`,
   `closeOverlay`, `nextCommand`, `notify`, `playSound`, `shared` and `setShared`
   (`codex-usage.prefs` for the alert levels), `run`.
@@ -113,6 +122,11 @@ Settings, as the card does.
 - Needs `/bin/sh` and the usual Unix tools, so it doesn't run on Windows.
 - The strip shows account-wide limits, which are the same for every session; it
   does not (yet) attribute a window to one open pane.
+- The refresh button runs a real Codex turn: it costs quota (the account's
+  AGENTS.md, hooks and MCP load into context, so even a one-word reply can be
+  tens of thousands of tokens), takes a few seconds, and fires SessionStart/Stop
+  hooks. Keep it manual; never poll it automatically. It needs
+  `--skip-git-repo-check` to run outside a trusted/git directory.
 
 ## Done when
 

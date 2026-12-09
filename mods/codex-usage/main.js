@@ -1,6 +1,6 @@
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
-import { theme, run, props, home, openOverlay, closeOverlay, nextCommand, notify, playSound, shared, setShared } from "herdr";
+import { theme, run, props, exec, openOverlay, closeOverlay, nextCommand, notify, playSound, shared, setShared } from "herdr";
 import { limits, today, present, windowLabel, PLANS } from "./data.js";
 
 const ICON = (name) => `mods/codex-usage/icons/${name}.svg`;
@@ -101,6 +101,7 @@ export default class CodexUsage extends View {
       for (;;) {
         const c = await nextCommand();
         if (c === "settings" && !this.overlay) this.openSettings();
+        else if (c === "refresh" && !this.overlay) this.forceReport(cx);
         cx.notify();
       }
     });
@@ -134,6 +135,29 @@ export default class CodexUsage extends View {
       } finally {
         this.busy.today = false;
         cx.notify();
+      }
+    });
+  }
+
+  // Codex only writes a usage report as a side effect of a real turn, so when
+  // the numbers are stale a manual refresh runs one tiny `codex exec` turn. It
+  // costs a little quota and a few seconds (it loads the account's normal Codex
+  // context and runs its hooks), so it is only ever user-initiated, never
+  // automatic.
+  forceReport(cx) {
+    if (this.busy.force) return;
+    this.busy.force = true;
+    cx.notify();
+    cx.spawn(async (cx) => {
+      try {
+        const r = await exec("codex", ["exec", "--skip-git-repo-check", "--sandbox", "read-only", "Reply with exactly: ok"]);
+        if (r && r.code !== 0) this.failed = (r.stderr || r.stdout || `codex exited ${r.code}`).trim().split("\n").pop();
+        else this.failed = null;
+      } catch (e) {
+        this.failed = String(e?.message ?? e);
+      } finally {
+        this.busy.force = false;
+        this.refresh(cx);
       }
     });
   }
@@ -172,6 +196,20 @@ export default class CodexUsage extends View {
 
   icon(name, color, size = 14) {
     return svg(ICON(name)).size(size).flex_none().text_color(color);
+  }
+
+  refreshBtn(t) {
+    const spinning = Boolean(this.busy.force);
+    const glyph = spinning
+      ? svg(ICON("refresh")).size(13).flex_none().text_color(t.muted).spin(900)
+      : this.icon("refresh", t.muted, 13);
+    return div().id("cx-refresh").flex_none().cursor_pointer().text_color(t.muted).hover((st) => st.text_color(t.foreground))
+      .tooltip(spinning ? "Refreshing — running a quick Codex turn…" : "Refresh now (runs a quick Codex turn — uses a little quota)")
+      .on_click((e, cx) => {
+        cx.stop_propagation();
+        this.forceReport(cx);
+      })
+      .child(glyph);
   }
 
   bar(t, used, h) {
@@ -251,6 +289,7 @@ export default class CodexUsage extends View {
         .child(div().flex_1().min_w(0).truncate().text_size(11).font_medium().text_color(t.muted).child("Codex usage"))
         .when(s.kind === "ok" && stale, (el) => el.child(div().id("cx-stale").flex_none().text_size(11).text_color(t.working).tooltip(this.failed).child("couldn't refresh")))
         .when(s.kind === "ok" && !stale && Boolean(seen?.at), (el) => el.child(div().flex_none().text_size(11).text_color(t.muted).child(ago(Date.now() - seen.at))))
+        .when(s.kind !== "missing", (el) => el.child(this.refreshBtn(t)))
         .child(div().id("cx-gear").flex_none().cursor_pointer().text_color(t.muted).hover((st) => st.text_color(t.foreground))
           .tooltip("Usage settings")
           .on_click((e, cx) => {
@@ -330,6 +369,11 @@ export default class CodexUsage extends View {
       const bal = credits(this.data.credits);
       if (bal) limitsBox.child(h_flex().items_center().gap(12).child(div().w(64).flex_none().text_color(t.muted).child("Credits")).child(div().flex_1().child(bal)));
       limitsBox.child(div().text_size(12).text_color(t.muted).child(`From Codex after each turn.${this.data.plan ? ` ${PLANS[this.data.plan] ?? this.data.plan}.` : ""}${seen?.at ? ` Reported ${ago(Date.now() - seen.at)}.` : ""}`));
+    }
+    if (s.kind !== "missing") {
+      limitsBox.child(h_flex().items_center().gap(10)
+        .child(this.button(t, "cx-refresh-now", this.busy.force ? "Refreshing…" : "Refresh now", (cx) => this.forceReport(cx)))
+        .child(div().flex_1().min_w(0).text_size(12).text_color(t.muted).child("Runs one quick Codex turn to update the numbers (uses a little quota).")));
     }
 
     const tk = this.today;
